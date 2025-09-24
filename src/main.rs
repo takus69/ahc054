@@ -77,6 +77,28 @@ impl Judge {
         }
     }
 
+    fn see(&self, now: (usize, usize)) -> Vec<(usize, usize)> {
+        let mut xy: Vec<(usize, usize)> = Vec::new();
+        for &(di, dj) in &DIJ {
+            let mut ni = now.0;
+            let mut nj = now.1;
+
+            loop {
+                ni = ni.wrapping_add(di);
+                nj = nj.wrapping_add(dj);
+                if ni >= self.n || nj >= self.n { break; }
+
+                if !self.map[ni][nj] {
+                    xy.push((ni, nj));
+                }
+
+                if self.b[ni][nj] == 'T' { break; }
+            }
+        }
+
+        xy
+    }
+
     fn advance(&mut self) -> ((usize, usize), usize, Vec<(usize, usize)>) {
         let (ti, tj) = self.t;
 
@@ -88,23 +110,11 @@ impl Judge {
         let mut found_t = false;
 
         // 2. 木までの未確認マスを確認済みに追加
+        let xy = self.see(self.now);
         let mut map = self.map.clone();
-        let mut xy: Vec<(usize, usize)> = Vec::new();
-        for &(di, dj) in &DIJ {
-            let mut ni = self.now.0;
-            let mut nj = self.now.1;
-
-            loop {
-                ni = ni.wrapping_add(di);
-                nj = nj.wrapping_add(dj);
-                if ni >= self.n || nj >= self.n { break; }
-
-                if !map[ni][nj] {
-                    map[ni][nj] = true;
-                    xy.push((ni, nj));
-                }
-
-                if self.b[ni][nj] == 'T' { break; }
+        for &(x, y) in xy.iter() {
+            if !map[x][y] {
+                map[x][y] = true;
             }
         }
 

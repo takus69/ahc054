@@ -88,6 +88,7 @@ impl Judge {
         let mut found_t = false;
 
         // 2. 木までの未確認マスを確認済みに追加
+        let mut map = self.map.clone();
         let mut xy: Vec<(usize, usize)> = Vec::new();
         for &(di, dj) in &DIJ {
             let mut ni = self.now.0;
@@ -98,8 +99,8 @@ impl Judge {
                 nj = nj.wrapping_add(dj);
                 if ni >= self.n || nj >= self.n { break; }
 
-                if !self.map[ni][nj] {
-                    self.map[ni][nj] = true;
+                if !map[ni][nj] {
+                    map[ni][nj] = true;
                     xy.push((ni, nj));
                 }
 
@@ -108,17 +109,17 @@ impl Judge {
         }
 
         // 3. 伝説の花が確認済みなら目的地に設定
-        if self.map[ti][tj] {
+        if map[ti][tj] {
             self.t2 = self.t;
             found_t = true;
         }
 
         // 4. 目的地が到達不能なら未定に戻す
         // 5. 目的地が未定、伝説の花以外の確認済みマスなら、到達可能な未確認マスからランダム選択
-        let (dist, prev) = self.bfs(self.now);
+        let (dist, prev) = self.bfs(self.now, &map);
         let (mut t2i, mut t2j) = self.t2;
         if !found_t {
-            while self.t2 == (!0, !0) || dist[t2i][t2j] == !0 || self.map[t2i][t2j] {
+            while self.t2 == (!0, !0) || dist[t2i][t2j] == !0 || map[t2i][t2j] {
                 self.t2 = self.q.pop().unwrap();
                 (t2i, t2j) = self.t2;
             }
@@ -130,7 +131,7 @@ impl Judge {
         (p, xy.len(), xy)
     }
 
-    fn bfs(&self, from: (usize, usize)) -> (Vec<Vec<usize>>, Vec<Vec<(usize, usize)>>) {
+    fn bfs(&self, from: (usize, usize), map: &Vec<Vec<bool>>) -> (Vec<Vec<usize>>, Vec<Vec<(usize, usize)>>) {
         let mut visited = vec![vec![false; self.n]; self.n];
         let mut dist = vec![vec![!0; self.n]; self.n];
         let mut prev = vec![vec![(!0, !0); self.n]; self.n];
@@ -145,7 +146,7 @@ impl Judge {
                 let nj = j.wrapping_add(dj);
                 if ni >= self.n || nj >= self.n { continue; }
 
-                if !visited[ni][nj] && (!self.map[ni][nj] || self.b[ni][nj] == '.') {
+                if !visited[ni][nj] && (!map[ni][nj] || self.b[ni][nj] == '.') {
                     que.push_front((ni, nj));
                     visited[ni][nj] = true;
                     dist[ni][nj] = dist[i][j]+1;

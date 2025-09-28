@@ -260,7 +260,6 @@ fn init_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, rng: 
 
 fn generate_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, rng: &mut StdRng) -> Vec<(usize, usize)> {
     let (h, w) = (b.len(), b[0].len());
-    let (ni, nj) = from;
     let (ti, tj) = to;
 
     // 初期化
@@ -271,31 +270,6 @@ fn generate_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, r
     eprintln!("after init trees: {}, que: {}", trees.len(), que.len());
 
     // 迷路生成
-    to_next((ni, nj), (0, 0), 0, &b2, &mut confirm, &mut que, rng);
-    confirm[ti][tj] = true;
-    
-    for i in 0..h {
-        for j in 0..w {
-            if b2[i][j] != 'T' && !confirm[i][j] {
-                b2[i][j] = 'T';
-                trees.push((i, j));
-            }
-        }
-    }
-    eprintln!("after generate trees: {}, que: {}", trees.len(), que.len());
-    for bi in b2.iter() {
-        eprintln!("{}", bi.iter().join(""));
-    }
-
-    let (dist, prev) = bfs(from, &b2);
-    if dist[ti][tj] == !0 { return Vec::new(); }  // 生成した迷路がゴール到達できない場合は終了
-
-    trees
-}
-
-fn to_next(now: (usize, usize), dir: (usize, usize), straight: i32, b: &Vec<Vec<char>>, confirm: &mut Vec<Vec<bool>>, que: &mut VecDeque<((usize, usize), (usize, usize), i32)>, rng: &mut StdRng) {
-    let (h, w) = (b.len(), b[0].len());
-    
     while let Some((now, dir, straight)) = que.pop_back() {
         let (ni, nj) = now;
         let mut dirs = DIJ.to_vec();
@@ -334,15 +308,28 @@ fn to_next(now: (usize, usize), dir: (usize, usize), straight: i32, b: &Vec<Vec<
             };
             que.push_front(((ni2, nj2), (di, dj), straight));
         }
-        // 次のほほ経路を掘る
-        // to_next((ni2, nj2), (di, dj), straight, b, confirm, que, rng);
+        // 迷路を掘れる可能性があるなら追加
         if que_flg { que.push_front((now, dir, straight)); }
     }
+    confirm[ti][tj] = true;
+    
+    for i in 0..h {
+        for j in 0..w {
+            if b2[i][j] != 'T' && !confirm[i][j] {
+                b2[i][j] = 'T';
+                trees.push((i, j));
+            }
+        }
+    }
+    eprintln!("after generate trees: {}, que: {}", trees.len(), que.len());
+    for bi in b2.iter() {
+        eprintln!("{}", bi.iter().join(""));
+    }
 
-    // while let Some((now, dir, straight)) = que.pop_back() {
-    //     eprintln!("que: (ni, nj)=({}, {}), {}", ni, nj, que.len());
-    //     to_next(now, dir, straight, b, confirm, que, rng);
-    // }
+    let (dist, prev) = bfs(from, &b2);
+    if dist[ti][tj] == !0 { return Vec::new(); }  // 生成した迷路がゴール到達できない場合は終了
+
+    trees
 }
 
 fn bfs(from: (usize, usize), b: &Vec<Vec<char>>) -> (Vec<Vec<usize>>, Vec<Vec<(usize, usize)>>) {

@@ -261,75 +261,83 @@ fn init_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, rng: 
 fn generate_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, rng: &mut StdRng) -> Vec<(usize, usize)> {
     let (h, w) = (b.len(), b[0].len());
     let (ti, tj) = to;
+    let mut opt_eval = 0.0;
+    let mut opt_trees: Vec<(usize, usize)> = Vec::new();
 
-    // 初期化
-    let (mut b2, mut confirm, mut trees) = init_maze(from, to, b, rng);
-    if trees.is_empty() { return Vec::new(); }
-    let mut que: VecDeque<((usize, usize), (usize, usize), i32)> = VecDeque::new();
-    que.push_front((from, (0, 0), 0));
-    eprintln!("after init trees: {}, que: {}", trees.len(), que.len());
+    // 繰り返し迷路を作成して、評価値が一番の迷路を採用
+    for _ in 0..10 {
+        // 初期化
+        let (mut b2, mut confirm, mut trees) = init_maze(from, to, b, rng);
+        if trees.is_empty() { return Vec::new(); }
+        let mut que: VecDeque<((usize, usize), (usize, usize), i32)> = VecDeque::new();
+        que.push_front((from, (0, 0), 0));
+        eprintln!("after init trees: {}, que: {}", trees.len(), que.len());
 
-    // 迷路生成
-    while let Some((now, dir, straight)) = que.pop_back() {
-        let (ni, nj) = now;
-        let mut dirs = DIJ.to_vec();
-        let mut que_flg = false;
-        dirs.shuffle(rng);
-        for (di, dj) in dirs {
-            let ni1 = ni.wrapping_add(di);
-            let nj1 = nj.wrapping_add(dj);
-            if ni1 >= h || nj1 >= w { continue; }
-            if b[ni1][nj1] == 'T' { continue; }
-            let ni2 = ni1.wrapping_add(di);
-            let nj2 = nj1.wrapping_add(dj);
-            if ni2 >= h || nj2 >= w { continue; }
-            if b[ni2][nj2] == 'T' { continue; }
+        // 迷路生成
+        while let Some((now, dir, straight)) = que.pop_back() {
+            let (ni, nj) = now;
+            let mut dirs = DIJ.to_vec();
+            let mut que_flg = false;
+            dirs.shuffle(rng);
+            for (di, dj) in dirs {
+                let ni1 = ni.wrapping_add(di);
+                let nj1 = nj.wrapping_add(dj);
+                if ni1 >= h || nj1 >= w { continue; }
+                if b[ni1][nj1] == 'T' { continue; }
+                let ni2 = ni1.wrapping_add(di);
+                let nj2 = nj1.wrapping_add(dj);
+                if ni2 >= h || nj2 >= w { continue; }
+                if b[ni2][nj2] == 'T' { continue; }
 
-            if confirm[ni2][nj2] { continue; };  // ループ回避
-            que_flg = true;
+                if confirm[ni2][nj2] { continue; };  // ループ回避
+                que_flg = true;
 
-            // 直進抑制
-            if dir == (di, dj) {
-                let accept_rate = 1.0 / 3.0_f64.powi(straight);
-                if rng.gen::<f64>() >= accept_rate { continue; }
+                // 直進抑制
+                if dir == (di, dj) {
+                    let accept_rate = 1.0 / 3.0_f64.powi(straight);
+                    if rng.gen::<f64>() >= accept_rate { continue; }
+                }
+
+                // 迷路を掘る確率
+                if rng.gen::<f64>() >= 0.5 { continue; }
+
+                // 迷路を掘る
+                confirm[ni1][nj1] = true;
+                confirm[ni2][nj2] = true;
+
+                let straight = if dir == (di, dj) {
+                    straight+1
+                } else {
+                    0
+                };
+                que.push_front(((ni2, nj2), (di, dj), straight));
             }
-
-            // 迷路を掘る確率
-            if rng.gen::<f64>() >= 0.5 { continue; }
-
-            // 迷路を掘る
-            confirm[ni1][nj1] = true;
-            confirm[ni2][nj2] = true;
-
-            let straight = if dir == (di, dj) {
-                straight+1
-            } else {
-                0
-            };
-            que.push_front(((ni2, nj2), (di, dj), straight));
+            // 迷路を掘れる可能性があるなら追加
+            if que_flg { que.push_front((now, dir, straight)); }
         }
-        // 迷路を掘れる可能性があるなら追加
-        if que_flg { que.push_front((now, dir, straight)); }
-    }
-    confirm[ti][tj] = true;
-    
-    for i in 0..h {
-        for j in 0..w {
-            if b2[i][j] != 'T' && !confirm[i][j] {
-                b2[i][j] = 'T';
-                trees.push((i, j));
+        confirm[ti][tj] = true;
+        
+        for i in 0..h {
+            for j in 0..w {
+                if b2[i][j] != 'T' && !confirm[i][j] {
+                    b2[i][j] = 'T';
+                    trees.push((i, j));
+                }
             }
         }
-    }
-    eprintln!("after generate trees: {}, que: {}", trees.len(), que.len());
-    for bi in b2.iter() {
-        eprintln!("{}", bi.iter().join(""));
+        eprintln!("after generate trees: {}, que: {}", trees.len(), que.len());
+        for bi in b2.iter() {
+            eprintln!("{}", bi.iter().join(""));
+        }
+
+        let eval = evaluate_maze(from, to, &b2);
+        if eval > opt_eval {
+            opt_eval = eval;
+            opt_trees = trees;
+        }
     }
 
-    let (dist, prev) = bfs(from, &b2);
-    if dist[ti][tj] == !0 { return Vec::new(); }  // 生成した迷路がゴール到達できない場合は終了
-
-    trees
+    opt_trees
 }
 
 fn bfs(from: (usize, usize), b: &Vec<Vec<char>>) -> (Vec<Vec<usize>>, Vec<Vec<(usize, usize)>>) {
@@ -358,6 +366,65 @@ fn bfs(from: (usize, usize), b: &Vec<Vec<char>>) -> (Vec<Vec<usize>>, Vec<Vec<(u
     }
 
     (dist, prev)
+}
+
+fn evaluate_maze( from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>) -> f64 {
+    let (dist, prev) = bfs(from, b);
+    let (h, w) = (b.len(), b[0].len());
+    let (si, sj) = (from.0, from.1);
+    let (ti, tj) = (to.0, to.1);
+
+    // 経路の長さ
+    let length = dist[ti][tj];
+
+    // 曲がり角の数
+    let (mut ni, mut nj) = to;
+    let (mut di, mut dj) = (0, 0);
+    let mut turn = 0;
+    while (ni, nj) != from {
+        let (ni2, nj2) = prev[ni][nj];
+        if (ni2, nj2) == (!0, !0) { turn = 0; break; }
+        let (di2, dj2) = (ni2.wrapping_sub(ni), nj2.wrapping_sub(nj));
+        if (di2, dj2) != (di, dj) {
+            turn += 1;
+        }
+
+        (ni, nj) = (ni2, nj2);
+        (di, dj) = (di2, dj2);
+    }
+    turn -= 1;  // 最初の評価の分マイナス
+
+    // 不正解分岐の数
+    let (mut ni, mut nj) = to;
+    let mut choice = 0;
+    while (ni, nj) != from {
+        let (ni2, nj2) = prev[ni][nj];
+        if (ni2, nj2) == (!0, !0) { choice = 0; break; }
+        let mut tmp = 0;
+        for (di, dj) in DIJ {
+            let ni3 = ni2.wrapping_add(di);
+            let nj3 = nj2.wrapping_add(dj);
+            if ni3 >= h || nj3 >= w { continue; }
+            if b[ni3][nj3] == 'T' { continue; }
+            tmp += 1;
+        }
+        choice += tmp-1;
+
+        (ni, nj) = (ni2, nj2);
+    }
+
+    let base = (h + w - 1) as f64;
+    let answer_length = length as f64 / base;
+    let turn_count = turn as f64 / base;
+    let choice_count = choice as f64 / base;
+
+    let mut value_source = vec![
+        vec![answer_length, 1.1, 1.3, 0.0],
+        vec![turn_count, 0.1, 0.3, 0.0],
+        vec![choice_count, 0.1, 0.25, 0.0],
+    ];
+
+    answer_length * turn_count * choice_count
 }
 
 fn main() {

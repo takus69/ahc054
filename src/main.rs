@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 use rand::{SeedableRng, Rng};
 use rand::seq::SliceRandom;
 use rand::rngs::StdRng;
+use std::time::Instant;
 
 const DIJ: [(usize, usize); 4] = [(!0, 0), (1, 0), (0, !0), (0, 1)];
 
@@ -259,19 +260,22 @@ fn init_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, rng: 
 }
 
 fn generate_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, rng: &mut StdRng) -> Vec<(usize, usize)> {
+    let time_limit = std::time::Duration::from_millis(1800);
+    let start = Instant::now();
     let (h, w) = (b.len(), b[0].len());
     let (ti, tj) = to;
     let mut opt_eval = 0.0;
     let mut opt_trees: Vec<(usize, usize)> = Vec::new();
+    let mut cnt = 0;
 
     // 繰り返し迷路を作成して、評価値が一番の迷路を採用
-    for _ in 0..10 {
+    while Instant::now().duration_since(start) < time_limit {
+        cnt += 1;
         // 初期化
         let (mut b2, mut confirm, mut trees) = init_maze(from, to, b, rng);
         if trees.is_empty() { return Vec::new(); }
         let mut que: VecDeque<((usize, usize), (usize, usize), i32)> = VecDeque::new();
         que.push_front((from, (0, 0), 0));
-        eprintln!("after init trees: {}, que: {}", trees.len(), que.len());
 
         // 迷路生成
         while let Some((now, dir, straight)) = que.pop_back() {
@@ -325,10 +329,6 @@ fn generate_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, r
                 }
             }
         }
-        eprintln!("after generate trees: {}, que: {}", trees.len(), que.len());
-        for bi in b2.iter() {
-            eprintln!("{}", bi.iter().join(""));
-        }
 
         let eval = evaluate_maze(from, to, &b2);
         if eval > opt_eval {
@@ -336,6 +336,8 @@ fn generate_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, r
             opt_trees = trees;
         }
     }
+
+    eprintln!("generate trial: {}", cnt);
 
     opt_trees
 }

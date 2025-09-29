@@ -5,6 +5,7 @@ use rand::{SeedableRng, Rng};
 use rand::seq::SliceRandom;
 use rand::rngs::StdRng;
 use std::time::Instant;
+use std::env;
 
 const DIJ: [(usize, usize); 4] = [(!0, 0), (1, 0), (0, !0), (0, 1)];
 
@@ -207,9 +208,9 @@ impl Solver {
         Self { judge: judge.clone() }
     }
 
-    fn solve(&mut self) {
+    fn solve(&mut self, params: &Vec<f64>) {
         let mut rng = StdRng::seed_from_u64(0);
-        let treants = generate_maze(self.judge.now, self.judge.t, &self.judge.b, &mut rng);
+        let treants = generate_maze(self.judge.now, self.judge.t, &self.judge.b, params, &mut rng);
         let (p, n, xy) = self.judge.ans(treants.len() as isize, treants);
         self.judge.update(p, &xy);
         while self.judge.now != self.judge.t {
@@ -259,7 +260,7 @@ fn init_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, rng: 
     (b2, confirm, trees)
 }
 
-fn generate_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, rng: &mut StdRng) -> Vec<(usize, usize)> {
+fn generate_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, params: &Vec<f64>, rng: &mut StdRng) -> Vec<(usize, usize)> {
     let time_limit = std::time::Duration::from_millis(1800);
     let start = Instant::now();
     let (h, w) = (b.len(), b[0].len());
@@ -330,8 +331,9 @@ fn generate_maze(from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, r
             }
         }
 
-        let eval = evaluate_maze(from, to, &b2);
+        let (eval, result) = evaluate_maze(from, to, &b2, params);
         if eval > opt_eval {
+            eprintln!("eval: {:.3} => {:.3}, {}", opt_eval, eval, result);
             opt_eval = eval;
             opt_trees = trees;
         }
@@ -370,7 +372,7 @@ fn bfs(from: (usize, usize), b: &Vec<Vec<char>>) -> (Vec<Vec<usize>>, Vec<Vec<(u
     (dist, prev)
 }
 
-fn evaluate_maze( from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>) -> f64 {
+fn evaluate_maze( from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>, params: &Vec<f64>) -> (f64, String) {
     let (dist, prev) = bfs(from, b);
     let (h, w) = (b.len(), b[0].len());
     let (si, sj) = (from.0, from.1);
@@ -420,18 +422,46 @@ fn evaluate_maze( from: (usize, usize), to: (usize, usize), b: &Vec<Vec<char>>) 
     let turn_count = turn as f64 / base;
     let choice_count = choice as f64 / base;
 
-    let mut value_source = vec![
-        vec![answer_length, 1.1, 1.3, 0.0],
-        vec![turn_count, 0.1, 0.3, 0.0],
-        vec![choice_count, 0.1, 0.25, 0.0],
+    let mut value_source = [
+        vec![answer_length, 0.0, params[0], 0.0],
+        vec![turn_count, 0.0, params[1], 0.0],
+        vec![choice_count, 0.0, params[2], 0.0],
     ];
 
-    answer_length * turn_count * choice_count
+    let mut eval = 1.0;
+    for i in 0..3 {
+        let source1 = value_source[i][0] - value_source[i][1];
+        let source = if source1 > 0.0 {
+            let source2 = source1 / (value_source[i][2] - value_source[i][1]);
+            source2 / (source2 + 1.0)
+        } else {
+            0.0
+        };
+        value_source[i][3] = source;
+        eval *= source;
+    }
+
+    let result = format!("length: {}, {:.3}, turn: {}, {:.3}, choice: {}, {:.3}", length, value_source[0][3], turn, value_source[1][3], choice, value_source[2][3]);
+
+    (eval, result)
 }
 
 fn main() {
+    let args: Vec<String> = env::args().collect();
+
+    let params = {
+        if args.len() > 1 {
+            let p1 = args[1].parse::<f64>().unwrap();
+            let p2 = args[2].parse::<f64>().unwrap();
+            let p3 = args[3].parse::<f64>().unwrap();
+            vec![p1, p2, p3]
+        } else {
+            vec![0.3, 0.3, 0.3]
+        }
+    };
+
     let judge = Judge::new();
     let mut solver = Solver::new(&judge);
-    solver.solve();
+    solver.solve(&params);
     solver.result();
 }

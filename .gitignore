@@ -7,3 +7,4 @@
 *.xlsx
 *.exe
 .ipynb_checkpoints
+__pycache__/
